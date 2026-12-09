@@ -136,6 +136,27 @@ bot = MyBot()
 
 # --- 指令與事件 ---
 
+# 僅存在記憶體中的短期冷卻，Render 重啟後自然重置。
+USER_REPLY_COOLDOWN = 10.0
+CHANNEL_REPLY_COOLDOWN = 1.0
+user_reply_deadlines = {}
+channel_reply_deadlines = {}
+
+
+def check_reply_cooldown(user_id, channel_id):
+    """檢查並重設兩項冷卻；呼叫端須在第一次 await 前執行。"""
+    now = time.monotonic()
+    # 移除過期資料，避免長期運作時累積所有曾觸發的使用者與頻道。
+    for deadlines in (user_reply_deadlines, channel_reply_deadlines):
+        for key in [key for key, deadline in deadlines.items() if deadline <= now]:
+            del deadlines[key]
+    cooling_down = user_id in user_reply_deadlines or channel_id in channel_reply_deadlines
+    # 正常觸發或冷卻中重複觸發，都從這次訊息重新計時。
+    user_reply_deadlines[user_id] = now + USER_REPLY_COOLDOWN
+    channel_reply_deadlines[channel_id] = now + CHANNEL_REPLY_COOLDOWN
+    return cooling_down
+
+
 @bot.tree.command(name="unmute", description="慈善家請睜眼 你要幫助的是誰")
 @app_commands.describe(member="要解除禁言的人")
 async def unmute(interaction: discord.Interaction, member: discord.Member):
@@ -206,11 +227,30 @@ async def on_message(message):
     # 略過所有 bot 與 webhook，避免互相回覆或對 bot 執行改名、禁言。
     if message.author.bot or message.webhook_id is not None:
         return
+    # 只有會觸發回覆的訊息才計時；指定頻道完全豁免。
+    # /unmute 是獨立的 Slash 指令，不經過這段冷卻判斷。
+    special_channel = getattr(message.channel, 'name', None) == "留友看勞鼠"
+    mentioned = bot.user is not None and bot.user in message.mentions
+    triggers_reply = (
+        mentioned
+        or any(word in message.content for word in ("勞鼠", "老鼠", "蔣介石", "蔣中正"))
+        or message.content in ("mice", "mouse")
+    )
+    if not special_channel and triggers_reply:
+        # 不在檢查與寫入計時之間 await，避免同時到達的訊息穿透冷卻。
+        if check_reply_cooldown(message.author.id, message.channel.id):
+            try:
+                await message.channel.send("不要用我刷屏🗿")
+            except discord.HTTPException:
+                logger.exception('冷卻提醒傳送失敗 channel_id=%s', message.channel.id)
+            await bot.process_commands(message)
+            return
+
     # 標註後 吱吱
-    if bot.user and bot.user in message.mentions:
+    if mentioned:
         await message.channel.send("吱吱")
 
-    if message.channel.name == "留友看勞鼠":
+    if special_channel:
         print(f"{message.guild.name} {message.author}: {message.content}")
         
         embed = discord.Embed(
