@@ -242,6 +242,29 @@ async def on_message(message):
             await message.channel.send("你才老鼠")
         elif message.content == "mice" or message.content == "mouse" :
             await message.channel.send("ん？(要素察覺")
+
+    # 關鍵字圖片回覆獨立判斷，保留上方原有回覆；兩個名字同時出現也只傳一次。
+    if "蔣介石" in message.content or "蔣中正" in message.content:
+        # 固定圖片須隨 Git 部署，不依賴 Render 執行期間寫入的非持久化檔案。
+        image_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "image", "ROCfather.jpg")
+        try:
+            # 每次建立新的附件，傳送完成或失敗時都釋放檔案資源。
+            with discord.File(image_path) as picture:
+                await message.channel.send(file=picture)
+            # 圖片成功傳送後，再接上完整文字。
+            await message.channel.send(
+                '在反攻前的41秒內，南京再次響起了蔣介石的號令。「安定內部。」「集中兵力。」「固守長江。」「反攻大陸。」 \n'
+                '毛澤東明白，自己再也沒有任何機會阻止國民政府完成最後的反攻部署。國民革命軍的攻勢如同驟然爆發的洪流一般，在戰場上掀起漫天塵土。'
+                '共軍原本引以為傲的防線，在猛烈攻勢之下接連瓦解。硝煙散去，戰場廢墟之中，毛澤東全力穩住局勢，無力地站在殘破的陣地旁。'
+                '蔣介石緩緩走到毛澤東面前。毛澤東立刻強迫自己重新振作，堂堂正正站在蔣介石面前。然而，局勢早已悄然發生變化。'
+                '蔣介石看著眼前的戰場，淡淡地說：「看來，完成得還算不錯。」誰能想到，毛澤東與共產黨拼盡全力想阻止的，竟然只是蔣介石剛剛完成的一套臨時作戰部署。'
+                '短短41秒內，蔣介石見招拆招，面對瞬息萬變的戰局，連續完成數個幾乎可以編入國共內戰教科書的隨機應變操作。'
+                '旁觀戰局的將領們呆呆地看著地圖，仍然無法相信眼前發生的一切。\n「也就是說……」\n「沒錯。」\n「是蔣介石贏了！」'
+            )
+        except OSError:
+            logger.exception('關鍵字圖片無法讀取 path=%s', image_path)
+        except discord.HTTPException:
+            logger.exception('關鍵字圖片或文字傳送失敗 channel_id=%s', message.channel.id)
     await bot.process_commands(message)
 
 # --- 啟動 ---
