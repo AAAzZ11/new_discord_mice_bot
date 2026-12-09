@@ -141,6 +141,8 @@ USER_REPLY_COOLDOWN = 10.0
 CHANNEL_REPLY_COOLDOWN = 1.0
 user_reply_deadlines = {}
 channel_reply_deadlines = {}
+# 每個頻道在恢復正常回覆前，只允許提醒一次。
+cooldown_warned_channels = set()
 
 
 def check_reply_cooldown(user_id, channel_id):
@@ -239,9 +241,18 @@ async def on_message(message):
     if not special_channel and triggers_reply:
         # 不在檢查與寫入計時之間 await，避免同時到達的訊息穿透冷卻。
         if check_reply_cooldown(message.author.id, message.channel.id):
-            # 冷卻中只重設計時，靜默略過自動回覆。
+            if message.channel.id not in cooldown_warned_channels:
+                # 先標記再傳送，避免同時到達的訊息重複提醒。
+                cooldown_warned_channels.add(message.channel.id)
+                try:
+                    await message.channel.send("不要用我刷屏🗿")
+                except discord.HTTPException:
+                    logger.exception('冷卻提醒傳送失敗 channel_id=%s', message.channel.id)
+            # 後續觸發仍重設計時，但靜默略過自動回覆。
             await bot.process_commands(message)
             return
+        # 通過兩項冷卻、恢復正常回覆後，下一段冷卻可再次提醒。
+        cooldown_warned_channels.discard(message.channel.id)
 
     # 標註後 吱吱
     if mentioned:
