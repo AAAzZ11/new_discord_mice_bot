@@ -249,8 +249,11 @@ async def on_message(message):
         image_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "image", "ROCfather.jpg")
         try:
             # 每次建立新的附件，傳送完成或失敗時都釋放檔案資源。
-            with discord.File(image_path) as picture:
+            picture = discord.File(image_path)
+            try:
                 await message.channel.send(file=picture)
+            finally:
+                picture.close()
             # 圖片成功傳送後，再接上完整文字。
             await message.channel.send(
                 '在反攻前的41秒內，南京再次響起了蔣介石的號令。「安定內部。」「集中兵力。」「固守長江。」「反攻大陸。」 \n'
