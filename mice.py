@@ -239,10 +239,7 @@ async def on_message(message):
     if not special_channel and triggers_reply:
         # 不在檢查與寫入計時之間 await，避免同時到達的訊息穿透冷卻。
         if check_reply_cooldown(message.author.id, message.channel.id):
-            try:
-                await message.channel.send("不要用我刷屏🗿")
-            except discord.HTTPException:
-                logger.exception('冷卻提醒傳送失敗 channel_id=%s', message.channel.id)
+            # 冷卻中只重設計時，靜默略過自動回覆。
             await bot.process_commands(message)
             return
 
